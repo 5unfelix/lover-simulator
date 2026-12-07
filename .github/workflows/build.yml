@@ -24,6 +24,8 @@ jobs:
           context: .
           push: true
           tags: ghcr.io/5unfelix/lover-simulator:latest
+          build-args: |
+            SDJZU_API_KEY=${{ secrets.SDJZU_API_KEY }}
 
       - name: make package public
         run: |

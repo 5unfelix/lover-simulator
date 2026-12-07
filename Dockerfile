@@ -1,4 +1,5 @@
 FROM python:3.12-slim
+ARG SDJZU_API_KEY=""
 
 WORKDIR /app
 
@@ -13,7 +14,7 @@ COPY static ./static
 
 ENV PYTHONUNBUFFERED=1 \
     SDJZUCTF_FLAG="flag{Believe_1n_Thy5elf}" \
-    SDJZU_API_KEY="" \
+    SDJZU_API_KEY="${SDJZU_API_KEY}" \
     COOKIE_SECURE="0"
 
 EXPOSE 5000
