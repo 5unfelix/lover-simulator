@@ -23,7 +23,9 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/5unfelix/lover-simulator:latest
+          tags: |
+            ghcr.io/5unfelix/lover-simulator:latest
+            ghcr.io/5unfelix/lover-simulator:v2
           build-args: |
             SDJZU_API_KEY=${{ secrets.SDJZU_API_KEY }}
 
