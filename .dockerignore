@@ -1,0 +1,13 @@
+.venv
+__pycache__
+*.pyc
+*.pyo
+.env
+.env.*
+preview_*.png
+mock_model.py
+_selftest.py
+solve_demo.py
+README.md
+.idea
+.git

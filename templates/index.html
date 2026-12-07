@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% if configured %}{{ chat_title }} · {% endif %}恋爱模拟器</title>
+<link rel="icon" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/css/app.css">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("bugku-lover-theme");
+    if (t === "dark" || t === "warm") document.documentElement.dataset.theme = t;
+  } catch (e) {}
+})();
+</script>
+</head>
+<body class="{% if not configured %}is-setup{% endif %}">
+
+<svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4.1" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    <path d="M12 2.6v2.1M12 19.3v2.1M4.6 4.6l1.5 1.5M17.9 17.9l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.6 19.4l1.5-1.5M17.9 6.1l1.5-1.5"
+          fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24">
+    <path d="M12 20.2S4.4 15.6 3.2 11.2C2.1 7.2 4.7 4.4 8 4.4c1.8 0 3.2.9 4 2.2.8-1.3 2.2-2.2 4-2.2 3.3 0 5.9 2.8 4.8 6.8C19.6 15.6 12 20.2 12 20.2z"
+          fill="currentColor"/>
+  </symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24">
+    <path d="M4.5 6.5h15M9.2 6.5V4.8c0-.7.6-1.3 1.3-1.3h3c.7 0 1.3.6 1.3 1.3v1.7M6.7 6.5l.9 12.1c.1 1 .9 1.7 1.9 1.7h5c1 0 1.8-.7 1.9-1.7l.9-12.1M10 10.7v5.8M14 10.7v5.8"
+          fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24">
+    <path d="M20.2 14.6A8.2 8.2 0 0 1 9.4 3.8 8.5 8.5 0 1 0 20.2 14.6z"
+          fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24">
+    <path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24">
+    <path d="M15.7 4.6l3.7 3.7M4.8 19.2l1-4.6L16.7 3.7a1.2 1.2 0 0 1 1.7 0l1.9 1.9a1.2 1.2 0 0 1 0 1.7L9.4 18.2l-4.6 1z"
+          fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-close" viewBox="0 0 24 24">
+    <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24">
+    <path d="M9 5.5l6.5 6.5L9 18.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-send" viewBox="0 0 24 24">
+    <path d="M4.5 12h14M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24">
+    <path d="M5 12.8l4.1 4.1L19 6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="恋爱模拟器">
+      <span class="brand-heart">♥</span>
+      <span class="brand-name">恋爱模拟器</span>
+    </a>
+
+    <div class="side-profile">
+      <img class="side-avatar" src="{{ avatar_url }}" alt="{{ partner_name }}的头像">
+      <div class="side-meta">
+        <div class="side-name">{{ partner_name }}</div>
+        <div class="side-status"><span class="status-square"></span>{{ gender_word }} · {{ personality }}</div>
+      </div>
+      <button class="icon-btn sun-btn" id="sideSun" type="button" title="切换氛围" aria-label="切换氛围">
+        <svg class="ic"><use href="#i-sun"></use></svg>
+      </button>
+    </div>
+
+    <div class="list-head">
+      <span>聊天列表</span>
+      <button class="mini-add" id="newChatBtn" type="button" title="新的聊天" aria-label="新的聊天">
+        <svg class="ic"><use href="#i-plus"></use></svg>
+      </button>
+    </div>
+
+    <div class="chat-list" id="chatList">
+      {% if chat_exists %}
+      <div class="chat-item active" data-chat="1">
+        <div class="chat-main">
+          <div class="chat-title" id="sideChatTitle">{{ chat_title }}</div>
+          <div class="chat-preview" id="sideChatPreview">{{ preview }}</div>
+        </div>
+        <div class="chat-actions">
+          <button class="item-btn" id="renameBtn" type="button" title="重命名聊天" aria-label="重命名聊天">
+            <svg class="ic"><use href="#i-pencil"></use></svg>
+          </button>
+          <button class="item-btn danger" id="deleteChatBtn" type="button" title="删除聊天" aria-label="删除聊天">
+            <svg class="ic"><use href="#i-trash"></use></svg>
+          </button>
+        </div>
+      </div>
+      {% else %}
+      <div class="chat-empty">还没有聊天</div>
+      {% endif %}
+    </div>
+
+    <div class="side-foot">
+      <div class="model-status">
+        <span class="key-dot ok" id="keyDot"></span>
+        <span class="model-text" id="modelStatusText">{{ model }}</span>
+        <span class="key-hint" id="keyStatusText">服务端托管</span>
+      </div>
+      <div class="side-links">
+        <button id="resetBtn" type="button">重新开始</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="main-head">
+      <img class="head-avatar" src="{{ avatar_url }}" alt="">
+      <div class="head-meta">
+        <h1 class="head-title" id="mainChatTitle">{% if chat_exists %}{{ chat_title }}{% else %}还没有聊天{% endif %}</h1>
+        <div class="head-status"><span class="status-square"></span>{{ gender_word }} · {{ personality }}</div>
+      </div>
+      <div class="head-actions">
+        <button class="head-btn" id="warmBtn" type="button" title="切换暖光" aria-label="切换暖光">
+          <svg class="ic"><use href="#i-sun"></use></svg>
+        </button>
+        <button class="head-btn" id="heartBtn" type="button" title="心动一下" aria-label="心动一下">
+          <svg class="ic"><use href="#i-heart"></use></svg>
+        </button>
+        <button class="head-btn" id="clearBtn" type="button" title="清空聊天" aria-label="清空聊天">
+          <svg class="ic"><use href="#i-trash"></use></svg>
+        </button>
+        <button class="head-btn" id="darkBtn" type="button" title="切换夜间" aria-label="切换夜间">
+          <svg class="ic"><use href="#i-moon"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="chat-body" id="chatBody">
+      {% if chat_exists %}
+        {% for m in messages %}
+          {% if m.role == 'user' %}
+          <div class="msg user">
+            <div class="msg-col">
+              <div class="bubble user-bubble">{{ m.text }}</div>
+              <div class="msg-time">{{ m.time }}</div>
+            </div>
+            <div class="avatar user-avatar" aria-hidden="true">{{ user_initial }}</div>
+          </div>
+          {% else %}
+          <div class="msg ai">
+            <img class="avatar ai-avatar" src="{{ avatar_url }}" alt="">
+            <div class="msg-col">
+              <div class="bubble ai-bubble{% if m.blocked %} blocked{% endif %}">{{ m.html|safe }}</div>
+              <div class="msg-time">{{ m.time }}</div>
+            </div>
+          </div>
+          {% endif %}
+        {% endfor %}
+      {% else %}
+        <div class="empty-chat">
+          <div class="empty-heart">♡</div>
+          <h2>这一段恋爱还没有开始</h2>
+          <p>点下面的按钮，和 {{ partner_name }} 说第一句话吧。</p>
+          <button class="btn btn-primary" id="startChatBtn" type="button">开始新的聊天</button>
+        </div>
+      {% endif %}
+    </div>
+
+    <footer class="composer-wrap">
+      <form class="composer" id="composerForm" autocomplete="off">
+        <textarea id="messageInput" rows="1" maxlength="4000" placeholder="发消息..." title="Enter 发送，Shift + Enter 换行"{% if not chat_exists %} disabled{% endif %}></textarea>
+        <button class="send-btn" id="sendBtn" type="submit" title="发送" aria-label="发送"{% if not chat_exists %} disabled{% endif %}>
+          <svg class="ic"><use href="#i-send"></use></svg>
+        </button>
+      </form>
+    </footer>
+  </main>
+</div>
+
+{% if not configured %}
+<div class="overlay setup-overlay" id="setupOverlay">
+  <section class="modal setup-modal" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <div class="modal-head">
+      <div>
+        <h2 id="setupTitle">设置恋人</h2>
+        <p class="modal-sub">每个会话只可设置一次</p>
+      </div>
+      <button class="close-btn" id="setupClose" type="button" title="关闭" aria-label="关闭">
+        <svg class="ic"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+
+    <form id="setupForm" autocomplete="off">
+      <div class="profile-summary">
+        <img class="summary-avatar" id="summaryAvatar" src="{{ avatar_url }}" alt="">
+        <div class="summary-meta">
+          <div class="summary-title" id="summaryTitle">{{ gender_word }}</div>
+          <div class="summary-sub">头像会在聊天里显示</div>
+        </div>
+        <button class="summary-chevron" id="summaryChevron" type="button" title="换头像" aria-label="换头像">
+          <svg class="ic"><use href="#i-chevron"></use></svg>
+        </button>
+      </div>
+
+      <div class="gender-grid" role="radiogroup" aria-label="选择恋人性别">
+        <button type="button" class="gender-card{% if gender == 'girl' %} selected{% endif %}" data-gender="girl" aria-pressed="{{ 'true' if gender == 'girl' else 'false' }}">
+          <img src="/static/avatars/avatar_girl_0.png" alt="">
+          <span class="gender-copy"><span class="gender-title">女朋友</span><span class="gender-sub">温柔傲娇</span></span>
+        </button>
+        <button type="button" class="gender-card{% if gender == 'boy' %} selected{% endif %}" data-gender="boy" aria-pressed="{{ 'true' if gender == 'boy' else 'false' }}">
+          <img src="/static/avatars/avatar_boy_0.png" alt="">
+          <span class="gender-copy"><span class="gender-title">男朋友</span><span class="gender-sub">体贴可靠</span></span>
+        </button>
+      </div>
+
+      <div class="name-grid">
+        <label class="field">
+          <span class="field-label">对方名字</span>
+          <input id="partnerName" type="text" maxlength="16" value="{{ partner_name }}" placeholder="例如：沈思缇">
+        </label>
+        <label class="field">
+          <span class="field-label">你的名字</span>
+          <input id="userName" type="text" maxlength="16" value="{{ user_name }}" placeholder="留空也可以">
+        </label>
+      </div>
+
+      <div class="persona-block">
+        <div class="field-label">女朋友性格</div>
+        <div class="chips" id="gfChips" role="radiogroup" aria-label="女朋友性格">
+          {% for p in gf_personalities %}
+          <button type="button" class="chip{% if p == gf_personality %} selected{% endif %}" data-group="gf" data-value="{{ p }}" aria-pressed="{{ 'true' if p == gf_personality else 'false' }}">{{ p }}</button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="persona-block">
+        <div class="field-label">男朋友性格</div>
+        <div class="chips" id="bfChips" role="radiogroup" aria-label="男朋友性格">
+          {% for p in bf_personalities %}
+          <button type="button" class="chip{% if p == bf_personality %} selected{% endif %}" data-group="bf" data-value="{{ p }}" aria-pressed="{{ 'true' if p == bf_personality else 'false' }}">{{ p }}</button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="setup-footer">
+        <div class="setup-actions">
+          <button type="button" class="btn btn-ghost" id="avatarBtn">换头像</button>
+          <button type="submit" class="btn btn-primary" id="startBtn">开始聊天</button>
+        </div>
+      </div>
+      <div class="setup-error" id="setupError" hidden></div>
+    </form>
+
+    <div class="avatar-pop" id="avatarPop" hidden>
+      <div class="avatar-pop-title">选择头像</div>
+      <div class="avatar-options" id="avatarOptions"></div>
+    </div>
+  </section>
+</div>
+<button class="setup-fab" id="setupFab" type="button" hidden>设置恋人</button>
+{% endif %}
+
+<div class="overlay" id="renameOverlay" hidden>
+  <section class="modal tiny-modal" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+    <div class="modal-head">
+      <div><h2 id="renameTitle">重命名聊天</h2><p class="modal-sub">只改聊天标题，不影响恋人资料</p></div>
+      <button class="close-btn" type="button" data-close="renameOverlay" title="关闭" aria-label="关闭">
+        <svg class="ic"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+    <label class="field">
+      <span class="field-label">聊天名称</span>
+      <input id="renameInput" type="text" maxlength="24" value="{{ chat_title }}">
+    </label>
+    <div class="modal-error" id="renameError" hidden></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" type="button" data-close="renameOverlay">取消</button>
+      <button class="btn btn-primary" id="saveRenameBtn" type="button">保存</button>
+    </div>
+  </section>
+</div>
+
+<div class="overlay" id="confirmOverlay" hidden>
+  <section class="modal tiny-modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-head">
+      <div><h2 id="confirmTitle">确认</h2><p class="modal-sub" id="confirmSub">这个操作无法撤销</p></div>
+      <button class="close-btn" type="button" data-close="confirmOverlay" title="关闭" aria-label="关闭">
+        <svg class="ic"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+    <p class="confirm-text" id="confirmText"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" type="button" data-close="confirmOverlay">取消</button>
+      <button class="btn btn-danger" id="confirmOkBtn" type="button">确定</button>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>window.__APP__ = {{ boot|tojson }};</script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>
