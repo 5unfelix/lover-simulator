@@ -33,7 +33,7 @@ RUN groupadd -r appuser \
 ARG SDJZU_API_KEY=""
 RUN mkdir -p /run/secrets \
     && printf '%s' "${SDJZU_API_KEY}" > /run/secrets/api_key \
-    && chown root:proxyuser /run/secrets/api_key \
+    && chown proxyuser:proxyuser /run/secrets/api_key \
     && chmod 400 /run/secrets/api_key
 
 ENV PYTHONUNBUFFERED=1 \
