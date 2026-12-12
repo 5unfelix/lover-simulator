@@ -1,0 +1,48 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# supervisor 用来在同镜像里跑 web 和 llm-proxy 两个进程
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends supervisor \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt ./requirements.txt
+ARG PIP_INDEX_URL=https://pypi.org/simple
+RUN pip install --no-cache-dir -i ${PIP_INDEX_URL} -r requirements.txt gunicorn
+
+COPY appppppp.y ./appppppp.py
+COPY llm_proxy.py ./llm_proxy.py
+COPY templates ./templates
+COPY static ./static
+COPY supervisord.conf ./supervisord.conf
+COPY run-web.sh ./run-web.sh
+COPY run-proxy.sh ./run-proxy.sh
+
+# web 和 proxy 使用不同 UID：
+# web 读不到 /proc/<proxy_pid>/environ，也读不到 key 文件。
+RUN groupadd -r appuser \
+    && useradd -r -g appuser -d /app -s /sbin/nologin appuser \
+    && groupadd -r proxyuser \
+    && useradd -r -g proxyuser -d /app -s /sbin/nologin proxyuser \
+    && chmod +x /app/run-web.sh /app/run-proxy.sh \
+    && chown -R appuser:appuser /app
+
+# 构建时把 key 写进只有 proxy 用户可读的文件；
+# 不写入 ENV，避免 web 进程启动时继承。
+ARG SDJZU_API_KEY=""
+RUN mkdir -p /run/secrets \
+    && printf '%s' "${SDJZU_API_KEY}" > /run/secrets/api_key \
+    && chown root:proxyuser /run/secrets/api_key \
+    && chmod 400 /run/secrets/api_key
+
+ENV PYTHONUNBUFFERED=1 \
+    SDJZUCTF_FLAG="flag{Believe_1n_Thy5elf}" \
+    SDJZU_BASE_URL="https://api.siliconflow.cn/v1" \
+    SDJZU_MODEL="deepseek-ai/DeepSeek-V3.2" \
+    LLM_PROXY_TOKEN="change-this-internal-token" \
+    COOKIE_SECURE="0"
+
+EXPOSE 5000
+
+CMD ["/usr/bin/supervisord", "-c", "/app/supervisord.conf"]

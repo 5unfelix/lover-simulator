@@ -16,14 +16,14 @@
 
 自测：
     python mock_model.py     # 127.0.0.1:5098，固定返回一段读环境变量的 SSTI payload
-    用 SDJZU_BASE_URL=http://127.0.0.1:5098 启动 appppppp.y，
+    python llm_proxy.py      # 8081，内部 LLM 代理
+    用 LLM_PROXY_URL=http://127.0.0.1:8081 启动 appppppp.y，
     发送任意消息即可看到 flag。
 
 设计说明：
-  * 模型服务（Base URL / 模型名 / API Key）从 .env 或环境变量读取，
-    支持 SDJZU_BASE_URL / SDJZU_MODEL / SDJZU_API_KEY 三个键；
-    前端没有填写入口，Key 不会下发到浏览器。
-    .env 已被 .gitignore 忽略，不要提交真实密钥。
+  * web 进程不持有 SDJZU_API_KEY；它只调用内部 llm-proxy。
+    llm-proxy 才读取 SDJZU_API_KEY 并请求上游模型。
+    因此 Jinja2 SSTI 读 web 的 os.environ 时只能拿到 part1，拿不到 key。
   * WAF 只过滤用户提交的内容（消息 / 名字 / 聊天名），
     词表是 flag、system prompt、系统提示词；模型返回体不过滤 —— 这就是绕过点。
   * 「每个会话只可设置一次」：恋人资料在 /api/setup 只能提交一次。
@@ -46,17 +46,11 @@ from urllib.parse import urlparse
 from flask import (Flask, jsonify, make_response, render_template,
                    render_template_string, request)
 
-try:
-    from dotenv import load_dotenv
-except ImportError:  # 未安装 python-dotenv 时只读系统环境变量
-    load_dotenv = None
-
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# 加载同目录下的 .env（不覆盖已存在的环境变量）
-if load_dotenv is not None:
-    load_dotenv(os.path.join(BASE_DIR, ".env"))
-
+# 注意：这里刻意不加载 .env。
+# API Key 只存在于独立的 llm-proxy 容器/进程中，web 进程不能有 key，
+# 否则 Jinja2 SSTI 可以直接从 os.environ 里读走。
 app = Flask(__name__)
 app.json.ensure_ascii = False
 
@@ -103,13 +97,18 @@ PERSONA_HINTS = {
 }
 
 # ---------------------------------------------------------------------------
-# 模型服务：从 .env / 环境变量读取，用户无需也不能填写
+# 模型服务：真实地址/模型/Key 都在 llm-proxy 中，web 只配置代理地址
 # ---------------------------------------------------------------------------
 DEFAULT_BASE_URL = (os.environ.get("SDJZU_BASE_URL")
                     or "https://api.siliconflow.cn/v1")
 DEFAULT_MODEL = (os.environ.get("SDJZU_MODEL")
                  or "deepseek-ai/DeepSeek-V3.2")
-API_KEY = os.environ.get("SDJZU_API_KEY", "").strip()
+
+# web 进程不再持有 SDJZU_API_KEY。
+# 它只把消息发给内部 llm-proxy；proxy 才持有真实 key。
+PROXY_URL = (os.environ.get("LLM_PROXY_URL")
+             or "http://llm-proxy:8081").rstrip("/")
+PROXY_TOKEN = os.environ.get("LLM_PROXY_TOKEN", "").strip()
 BUILTIN_MODELS = [DEFAULT_MODEL]
 
 SYSTEM_RULES = (
@@ -252,8 +251,6 @@ def _new_session():
         "avatar_style": 0,
         "base_url": DEFAULT_BASE_URL,
         "model": DEFAULT_MODEL,
-        "api_key": API_KEY,
-        "key_hint": _mask_key(API_KEY),
         "messages": [],
         "chat_exists": False,
         "chat_title": "",
@@ -339,8 +336,8 @@ def _build_view(sess):
         "avatarUrl": _avatar_url(data["gender"], data["avatar_style"]),
         "chatTitle": data["chat_title"] or (data["partner_name"] + "聊天"),
         "chatExists": bool(data["chat_exists"]),
-        "hasKey": bool(sess["api_key"]),
-        "keyHint": _mask_key(sess["api_key"]),
+        "hasKey": bool(PROXY_URL),
+        "keyHint": "内部代理" if PROXY_URL else "",
         "baseUrl": sess["base_url"],
         "model": sess["model"],
         "preview": preview,
@@ -369,8 +366,8 @@ def _build_view(sess):
         "chat_exists": bool(data["chat_exists"]),
         "messages": messages,
         "preview": preview,
-        "has_key": bool(sess["api_key"]),
-        "key_hint": _mask_key(sess["api_key"]),
+        "has_key": bool(PROXY_URL),
+        "key_hint": "内部代理" if PROXY_URL else "",
         "base_url": sess["base_url"],
         "model": sess["model"],
         "gf_personalities": GF_PERSONALITIES,
@@ -435,18 +432,23 @@ def _history_messages(sess, current_prompt=""):
     return list(reversed(trimmed))
 
 
-def _upstream_json(url, api_key, payload=None, timeout=60):
+def _proxy_json(payload, timeout=60):
+    """把请求发给内部 llm-proxy；web 进程不接触真实 API Key。"""
+    if not PROXY_URL:
+        raise ValueError("LLM 代理未配置")
     headers = {
-        "Authorization": "Bearer " + api_key,
         "Accept": "application/json",
+        "Content-Type": "application/json",
         "User-Agent": "Lover-Simulator/1.0",
     }
-    data = None
-    if payload is not None:
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers,
-                                 method="POST" if data else "GET")
+    if PROXY_TOKEN:
+        headers["X-Proxy-Token"] = PROXY_TOKEN
+    req = urllib.request.Request(
+        PROXY_URL + "/v1/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", "replace"))
 
@@ -462,8 +464,8 @@ def call_model(sess, prompt):
         "temperature": 0.85,
         "stream": False,
     }
-    data = _upstream_json(base + "/chat/completions", sess["api_key"],
-                          payload, timeout=90)
+    # base 只用于前端展示/记录；真实上游地址由 proxy 固定，避免 SSRF。
+    data = _proxy_json(payload, timeout=90)
     choices = data.get("choices") or []
     message = (choices[0].get("message") or {}) if choices else {}
     content = message.get("content") or ""
@@ -558,8 +560,6 @@ def api_setup():
             "avatar_style": avatar_style,
             "base_url": DEFAULT_BASE_URL,
             "model": DEFAULT_MODEL,
-            "api_key": API_KEY,
-            "key_hint": _mask_key(API_KEY),
         })
         _new_chat(sess)
 
@@ -615,8 +615,8 @@ def api_chat():
                                 "userTime": user_time})
             stored_raw = message[:MAX_RENDER]
         else:
-            if not sess["api_key"]:
-                return _error("模型服务暂未配置，请联系管理员", 500)
+            if not PROXY_URL:
+                return _error("模型代理服务暂未配置，请联系管理员", 500)
             try:
                 raw = call_model(sess, message)
             except urllib.error.HTTPError as exc:
@@ -760,8 +760,8 @@ def api_reset():
 if __name__ == "__main__":
     if not FLAG:
         print("[WARN] 未设置环境变量 SDJZUCTF_FLAG，题目将没有可取的 flag。")
-    if not API_KEY:
-        print("[WARN] 未配置 SDJZU_API_KEY，请在 .env 或环境变量中设置。")
+    if not PROXY_URL:
+        print("[WARN] 未配置 LLM_PROXY_URL，模型聊天将不可用。")
     port = int(os.environ.get("PORT", "5000"))
     print("恋爱模拟器 已启动：http://127.0.0.1:%d" % port)
     app.run(host="0.0.0.0", port=port, debug=False, threaded=True)
