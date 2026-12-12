@@ -19,7 +19,8 @@ MODEL = os.environ.get("SDJZU_MODEL") or "deepseek-ai/DeepSeek-V3.2"
 
 # 单镜像模式下 key 放在只有 proxy 用户可读的文件里；
 # docker-compose 模式直接用环境变量。
-API_KEY_FILE = os.environ.get("SDJZU_API_KEY_FILE", "").strip()
+API_KEY_FILE = (os.environ.get("SDJZU_API_KEY_FILE", "").strip()
+                or "/run/secrets/api_key")
 API_KEY = os.environ.get("SDJZU_API_KEY", "").strip()
 if not API_KEY and API_KEY_FILE:
     try:
