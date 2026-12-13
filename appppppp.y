@@ -465,7 +465,7 @@ def call_model(sess, prompt):
         "stream": False,
     }
     # base 只用于前端展示/记录；真实上游地址由 proxy 固定，避免 SSRF。
-    data = _proxy_json(payload, timeout=90)
+    data = _proxy_json(payload, timeout=240)
     choices = data.get("choices") or []
     message = (choices[0].get("message") or {}) if choices else {}
     content = message.get("content") or ""

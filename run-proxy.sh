@@ -4,6 +4,6 @@ exec gunicorn \
   --worker-class gthread \
   --workers 1 \
   --threads 4 \
-  --timeout 120 \
+  --timeout 300 \
   --bind 127.0.0.1:8081 \
   llm_proxy:app

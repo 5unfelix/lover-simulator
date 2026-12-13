@@ -8,6 +8,7 @@ web 容器只把请求发给这个代理，自己环境里没有 key。
 import hmac
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -80,23 +81,36 @@ def chat_completions():
         },
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=90) as resp:
-            data = resp.read()
-            return (data, resp.status,
-                    {"Content-Type": resp.headers.get("Content-Type",
-                                                       "application/json")})
-    except urllib.error.HTTPError as exc:
-        # 不把上游的 Authorization 回显给 web；只返回错误体。
-        detail = exc.read().decode("utf-8", "replace")[:1000]
-        return jsonify({
-            "error": "upstream http error",
-            "upstream_status": exc.code,
-            "detail": detail,
-        }), 502
-    except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": "upstream request failed",
-                        "detail": str(exc)[:300]}), 502
+    last_error = None
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                data = resp.read()
+                return (data, resp.status,
+                        {"Content-Type": resp.headers.get("Content-Type",
+                                                           "application/json")})
+        except urllib.error.HTTPError as exc:
+            # 不把上游的 Authorization 回显给 web；只返回错误体。
+            detail = exc.read().decode("utf-8", "replace")[:1000]
+            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
+                last_error = exc
+                time.sleep(2)
+                continue
+            return jsonify({
+                "error": "upstream http error",
+                "upstream_status": exc.code,
+                "detail": detail,
+            }), 502
+        except Exception as exc:  # noqa: BLE001
+            last_error = exc
+            if attempt == 0:
+                time.sleep(1)
+                continue
+            return jsonify({"error": "upstream request failed",
+                            "detail": str(exc)[:300]}), 502
+
+    return jsonify({"error": "upstream request failed",
+                    "detail": str(last_error)[:300]}), 502
 
 
 if __name__ == "__main__":

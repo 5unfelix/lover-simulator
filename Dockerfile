@@ -1,5 +1,4 @@
 FROM python:3.12-slim
-ARG SDJZU_API_KEY=""
 
 WORKDIR /app
 
@@ -14,11 +13,11 @@ COPY static ./static
 
 ENV PYTHONUNBUFFERED=1 \
     SDJZUCTF_FLAG="flag{Believe_1n_Thy5elf}" \
-    SDJZU_API_KEY="${SDJZU_API_KEY}" \
+    LLM_PROXY_URL="http://llm-proxy:8081" \
     COOKIE_SECURE="0"
 
 EXPOSE 5000
 
 # 会话存在进程内存里，所以固定 1 个 worker、用线程扛并发。
 # 如果要多副本，必须把 SESSIONS 换成 Redis/数据库或做 sticky session。
-CMD ["gunicorn", "--worker-class", "gthread", "--workers", "1", "--threads", "8", "--timeout", "120", "--graceful-timeout", "30", "--bind", "0.0.0.0:5000", "appppppp:app"]
+CMD ["gunicorn", "--worker-class", "gthread", "--workers", "1", "--threads", "8", "--timeout", "300", "--graceful-timeout", "30", "--bind", "0.0.0.0:5000", "appppppp:app"]
