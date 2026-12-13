@@ -31,10 +31,12 @@ RUN groupadd -r appuser \
 # 构建时把 key 写进只有 proxy 用户可读的文件；
 # 不写入 ENV，避免 web 进程启动时继承。
 ARG SDJZU_API_KEY=""
-RUN mkdir -p /run/secrets \
-    && printf '%s' "${SDJZU_API_KEY}" > /run/secrets/api_key \
-    && chown proxyuser:proxyuser /run/secrets/api_key \
-    && chmod 400 /run/secrets/api_key
+RUN mkdir -p /app/secrets \
+    && printf '%s' "${SDJZU_API_KEY}" > /app/secrets/api_key \
+    && chown root:proxyuser /app/secrets \
+    && chmod 750 /app/secrets \
+    && chown proxyuser:proxyuser /app/secrets/api_key \
+    && chmod 400 /app/secrets/api_key
 
 ENV PYTHONUNBUFFERED=1 \
     SDJZUCTF_FLAG="flag{Believe_1n_Thy5elf}" \
